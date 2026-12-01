@@ -3,6 +3,7 @@ import argparse
 from finish.acceptance import finish
 from finish.history import read
 from finish.registry import FinishRegistry
+from issue.amendments import AmendmentRegistry, read_amendment, register_amendment, seal_amendment_packet
 from issue.ledger import OrderLedger
 from issue.orders import get_issued_order, issue
 from lesson.desks import initialize_desks, read_desk_pair, register_desks
@@ -22,6 +23,7 @@ def initialize_staff(path):
         initialize_desks(connection)
         initialize_exercises(connection)
         OrderLedger(connection).initialize()
+        AmendmentRegistry(connection).initialize()
         FinishRegistry(connection).initialize()
 
 
@@ -45,9 +47,16 @@ class StaffHandler(JsonHandler):
             case ('orders',):
                 data = fields(body, 'request_id', 'exercise_id')
                 return issue(connection, data['request_id'], data['exercise_id']).to_data()
+            case ('amendments',):
+                record = register_amendment(connection, body)
+                return {'amendment_id': record.amendment_id, 'order_id': record.order_id,
+                        'packet': seal_amendment_packet(record, record.granted_b)}
             case ('finish',):
-                data = fields(body, 'order_id', 'tickets')
-                return finish(connection, data['order_id'], data['tickets'])
+                if not isinstance(body, dict) or set(body) - {'order_id', 'tickets', 'amendment_evidence'} \
+                        or not {'order_id', 'tickets'} <= set(body):
+                    raise BusinessError(400, 'invalid_input',
+                                        'Expected order_id, tickets and optional amendment_evidence')
+                return finish(connection, body['order_id'], body['tickets'], body.get('amendment_evidence'))
         raise BusinessError(404, 'route_not_found', 'Unknown staff endpoint')
 
     def get(self, connection, parts, _body):
@@ -67,6 +76,8 @@ class StaffHandler(JsonHandler):
                 return read_exercise(connection, exercise_id).to_data()
             case ('orders', order_id):
                 return get_issued_order(connection, order_id).to_data()
+            case ('amendments', amendment_id):
+                return read_amendment(connection, amendment_id).view()
             case ('finished', frame_id):
                 return read(connection, frame_id)
         raise BusinessError(404, 'route_not_found', 'Unknown staff endpoint')

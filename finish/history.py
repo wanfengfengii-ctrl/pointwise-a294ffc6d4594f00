@@ -3,8 +3,9 @@ from service import BusinessError, DESKS, identifier
 
 
 def render_finished_frame(frame):
-    return {**frame.to_data(), 'status': 'finished',
+    data = {**frame.to_data(), 'status': 'finished',
             'placements': {desk: frame.tickets[desk].to_data() for desk in DESKS}}
+    return data
 
 
 def read(connection, frame_id):

@@ -1,5 +1,6 @@
 import argparse
 
+from press.amendments import add_amendment_table, apply_amendment
 from press.intake import intake, read_intake
 from press.journal import DeskJournal
 from press.options import options
@@ -13,6 +14,8 @@ def initialize_desk(path, desk):
     with connect(path) as connection, write_transaction(connection):
         bind_database(connection, f'desk-{desk}')
         DeskJournal(connection).initialize()
+        if desk == 'A':
+            add_amendment_table(connection)
 
 
 def _render_intake(copy):
@@ -34,6 +37,10 @@ class DeskHandler(JsonHandler):
             case ('placements',):
                 data = fields(body, 'order_id', 'option_id', 'submission_id')
                 return place(connection, data['order_id'], data['option_id'], data['submission_id']).to_envelope()
+            case ('amendments', 'apply'):
+                if self.server.desk != 'A':
+                    raise BusinessError(400, 'wrong_desk', 'Only desk A handles amendments')
+                return apply_amendment(connection, body)
         raise BusinessError(404, 'route_not_found', 'Unknown desk endpoint')
 
     def get(self, connection, parts, _body):

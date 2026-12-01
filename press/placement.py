@@ -1,3 +1,4 @@
+from press.amendments import current_authorization
 from press.intake import read_intake
 from press.journal import DeskJournal
 from press.receipts import make_press_ticket
@@ -20,10 +21,20 @@ def place(connection, order_id, option_id, submission_id):
         if journal.read_placement(order_id) is not None:
             raise BusinessError(409, 'already_placed', 'This desk already pressed its strip for the order')
         option = copy.strip.find(option_id)
-        if option is None or option_id not in copy.allowed:
+        amendment_id = None
+        amendment = current_authorization(connection, order_id) if copy.desk == 'A' else None
+        if amendment is not None:
+            if option_id not in amendment['options']:
+                raise BusinessError(409, 'option_retired',
+                                    'The old option is retired by the effective amendment and cannot be started')
+            amendment_id = amendment['amendment_id']
+        else:
+            if option is None or option_id not in copy.allowed:
+                raise BusinessError(403, 'choice_not_authorized', 'The option is outside this order grant')
+        if option is None:
             raise BusinessError(403, 'choice_not_authorized', 'The option is outside this order grant')
         if not fits_paper(copy.frame, copy.strip, option):
             raise BusinessError(400, 'invalid_dimensions', 'The chosen overlap does not fit the received materials')
-        ticket = make_press_ticket(copy, submission_id, option)
+        ticket = make_press_ticket(copy, submission_id, option, amendment_id)
         journal.record_placement(ticket)
     return ticket

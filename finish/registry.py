@@ -11,10 +11,14 @@ class FinishedFrame:
     order_id: str
     edition_id: str
     tickets: dict[str, PressTicket]
+    amendment: dict | None = None
 
     def to_data(self):
-        return {'frame_id': self.frame_id, 'order_id': self.order_id, 'edition_id': self.edition_id,
+        data = {'frame_id': self.frame_id, 'order_id': self.order_id, 'edition_id': self.edition_id,
                 'tickets': {desk: self.tickets[desk].to_envelope() for desk in DESKS}}
+        if self.amendment is not None:
+            data['amendment'] = self.amendment
+        return data
 
 
 class FinishRegistry:
@@ -76,4 +80,5 @@ class FinishRegistry:
             return None
         data = json.loads(row['frame_data'])
         tickets = {desk: decode_press_ticket(data['tickets'][desk]) for desk in DESKS}
-        return FinishedFrame(data['frame_id'], data['order_id'], data['edition_id'], tickets)
+        return FinishedFrame(data['frame_id'], data['order_id'], data['edition_id'], tickets,
+                             data.get('amendment'))
